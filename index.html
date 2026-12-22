@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#f5f7fb">
   <meta name="description" content="BeepBeep makes it simple to prepare private BCC email batches in Gmail.">
   <title>BeepBeep</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     :root {
       color-scheme: light;
@@ -38,7 +39,6 @@
       outline: none; background: #fff; color: #17243b; font-size: 14px; transition: border-color .15s, box-shadow .15s;
     }
     textarea { min-height: 112px; resize: vertical; line-height: 1.55; }
-    #emails { min-height: 132px; }
     input:focus, textarea:focus { border-color: #4268e5; box-shadow: 0 0 0 3px #4268e51c; }
     .hint { margin: 6px 0 0; color: #69778d; font-size: 12px; line-height: 1.5; }
     .field-error { color: #b42318; }
@@ -57,6 +57,11 @@
     .attachment-list { display: grid; gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
     .attachment-list li { overflow-wrap: anywhere; color: #46546b; font-size: 12px; }
     input[type="file"] { padding: 8px; background: #fbfcfe; }
+    details.setup { margin-top: 17px; color: #526179; font-size: 12px; }
+    details.setup summary { cursor: pointer; color: #3157d5; font-weight: 700; }
+    details.setup ol { padding-left: 20px; line-height: 1.65; }
+    details.setup a { color: #3157d5; }
+    details.setup input { margin-top: 8px; }
     .consent {
       display: flex; align-items: flex-start; gap: 10px; margin-top: 20px; padding: 13px;
       border: 1px solid #e5eaf2; border-radius: 9px; background: #f8faff;
@@ -111,7 +116,7 @@
         <h2 class="section-heading" id="compose-title">Compose a message</h2>
         <label for="myEmail">Your email <span class="optional">(optional)</span></label>
         <input type="email" id="myEmail" placeholder="you@example.com" autocomplete="email">
-        <p class="hint">Used as the To address so recipients can reply directly to you.</p>
+        <p class="hint">Optional: recipients will see this in To and can reply to it. Gmail sends from the account you authorize below.</p>
 
         <label for="recipient-1">Company email addresses (BCC)</label>
         <div class="recipient-list" id="recipientList">
@@ -131,7 +136,7 @@
         <label for="attachments">Attachments <span class="optional">(optional)</span></label>
         <input type="file" id="attachments" multiple>
         <ul class="attachment-list" id="attachmentList" aria-live="polite"></ul>
-        <p class="hint">Gmail cannot receive attachments directly from this page. After the draft opens, add these files again in Gmail using the paperclip button.</p>
+        <p class="hint">Selected files are sent with the email. Keep total attachments under 18 MB.</p>
 
         <label class="consent" for="permission">
           <input type="checkbox" id="permission">
@@ -139,9 +144,20 @@
         </label>
 
         <div class="actions">
-          <button type="button" class="primary" id="openGmail">Continue to Gmail to send</button>
+          <button type="button" class="primary" id="sendGmail">Send directly with Gmail</button>
         </div>
         <p class="status" id="status" role="status" aria-live="polite"></p>
+        <details class="setup">
+          <summary>One-time Gmail setup</summary>
+          <ol>
+            <li>In <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>, create or choose a project and enable the Gmail API.</li>
+            <li>Configure the OAuth consent screen. If the app is in testing, add your Gmail address as a test user.</li>
+            <li>Create an OAuth client ID with application type <strong>Web application</strong> and add this authorized JavaScript origin: <code>https://bryrk7p6zy-beep.github.io</code>.</li>
+            <li>Paste the client ID here. It is a public identifier, not a password or client secret.</li>
+          </ol>
+          <label for="googleClientId">Google OAuth client ID</label>
+          <input type="text" id="googleClientId" placeholder="123456789-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+        </details>
       </section>
 
       <aside class="sidebar" aria-label="Sending details">
@@ -150,22 +166,18 @@
           <div class="stat"><span>Valid unique addresses</span><strong id="validCount">0</strong></div>
           <div class="stat"><span>Duplicates removed</span><strong id="duplicateCount">0</strong></div>
           <div class="stat"><span>Invalid entries</span><strong id="invalidCount">0</strong></div>
-          <div class="stat"><span>Addresses per batch</span><strong>25</strong></div>
-          <div class="batch-control">
-            <button type="button" class="secondary" id="previousBatch" aria-label="Previous batch">Previous</button>
-            <span class="batch-label" id="batchLabel">Batch 0 of 0</span>
-            <button type="button" class="secondary" id="nextBatch" aria-label="Next batch">Next</button>
-          </div>
-          <p class="hint">Gmail must be installed. Review the BCC list and sender account in Gmail, then tap Send.</p>
+          <div class="stat"><span>Messages to send</span><strong id="messageCount">0</strong></div>
+          <p class="hint">Recipients are sent in groups of up to 25 using BCC. Gmail accepts each message directly; delivery can still be delayed or rejected.</p>
         </section>
       </aside>
     </div>
-    <p class="footer">Your recipient list and message stay in this browser. Large recipient lists are split into small BCC batches to avoid oversized email drafts.</p>
+    <p class="footer">BeepBeep does not store your recipients, message, or files. After you authorize it, the page sends them directly to Gmail; Gmail stores sent messages in your account.</p>
   </main>
 
   <script>
     (() => {
       const batchSize = 25;
+      const maxAttachmentBytes = 18 * 1024 * 1024;
       const emailPattern = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
       const fields = {
         sender: document.getElementById("myEmail"),
@@ -173,6 +185,7 @@
         subject: document.getElementById("subject"),
         message: document.getElementById("message"),
         attachments: document.getElementById("attachments"),
+        googleClientId: document.getElementById("googleClientId"),
         permission: document.getElementById("permission")
       };
       const ui = {
@@ -180,17 +193,17 @@
         valid: document.getElementById("validCount"),
         duplicates: document.getElementById("duplicateCount"),
         invalid: document.getElementById("invalidCount"),
-        batchLabel: document.getElementById("batchLabel"),
-        previous: document.getElementById("previousBatch"),
-        next: document.getElementById("nextBatch"),
-        openGmail: document.getElementById("openGmail"),
+        messageCount: document.getElementById("messageCount"),
+        sendGmail: document.getElementById("sendGmail"),
         addRecipient: document.getElementById("addRecipient"),
         attachmentList: document.getElementById("attachmentList")
       };
-      let currentBatch = 0;
       let recipients = [];
       let invalidEntries = [];
       let duplicateCount = 0;
+      let sending = false;
+
+      fields.googleClientId.value = localStorage.getItem("beepbeep-google-client-id") || "";
 
       function parseRecipients() {
         const unique = new Set();
@@ -214,24 +227,22 @@
           unique.add(key);
           recipients.push(entry);
         }
-        const totalBatches = Math.ceil(recipients.length / batchSize);
-        currentBatch = Math.min(currentBatch, Math.max(0, totalBatches - 1));
-        updateSummary(totalBatches);
+        updateSummary();
       }
 
-      function updateSummary(totalBatches) {
+      function updateSummary() {
         ui.valid.textContent = String(recipients.length);
         ui.duplicates.textContent = String(duplicateCount);
         ui.invalid.textContent = String(invalidEntries.length);
-        ui.batchLabel.textContent = `Batch ${totalBatches ? currentBatch + 1 : 0} of ${totalBatches}`;
-        ui.previous.disabled = currentBatch <= 0;
-        ui.next.disabled = totalBatches === 0 || currentBatch >= totalBatches - 1;
-        ui.openGmail.disabled = recipients.length === 0;
+        ui.messageCount.textContent = String(Math.ceil(recipients.length / batchSize));
+        ui.sendGmail.disabled = sending || recipients.length === 0;
       }
 
-      function getCurrentBatch() {
-        const start = currentBatch * batchSize;
-        return recipients.slice(start, start + batchSize);
+      function setFormDisabled(disabled) {
+        document.querySelectorAll(".card input, .card textarea, .card button").forEach(control => {
+          control.disabled = disabled;
+        });
+        updateSummary();
       }
 
       function setStatus(message, kind = "") {
@@ -276,7 +287,110 @@
         }
       }
 
-      function openGmail() {
+      function bytesToBase64(bytes) {
+        let binary = "";
+        const chunkSize = 0x8000;
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+        }
+        return btoa(binary);
+      }
+
+      function wrapBase64(value) {
+        return value.match(/.{1,76}/g)?.join("\r\n") || "";
+      }
+
+      function encodeHeader(value) {
+        return value ? `=?UTF-8?B?${bytesToBase64(new TextEncoder().encode(value))}?=` : "";
+      }
+
+      async function createMimeMessage(batch, files) {
+        const boundary = `beepbeep_${crypto.randomUUID().replaceAll("-", "")}`;
+        const sender = fields.sender.value.trim();
+        const lines = [
+          `To: ${sender || "undisclosed-recipients:;"}`,
+          `Bcc: ${batch.join(", ")}`,
+          `Subject: ${encodeHeader(fields.subject.value)}`,
+          "MIME-Version: 1.0",
+          `Content-Type: multipart/mixed; boundary="${boundary}"`,
+          "",
+          `--${boundary}`,
+          "Content-Type: text/plain; charset=UTF-8",
+          "Content-Transfer-Encoding: base64",
+          "",
+          wrapBase64(bytesToBase64(new TextEncoder().encode(getMessageBody())))
+        ];
+
+        for (const file of files) {
+          const safeType = /^[\w.+-]+\/[\w.+-]+$/.test(file.type) ? file.type : "application/octet-stream";
+          const fallbackName = file.name.replace(/[^\x20-\x7E]|["\\;]/g, "_");
+          const encodedName = encodeURIComponent(file.name).replace(/['()*]/g, character =>
+            `%${character.charCodeAt(0).toString(16).toUpperCase()}`
+          );
+          const content = wrapBase64(bytesToBase64(new Uint8Array(await file.arrayBuffer())));
+          lines.push(
+            `--${boundary}`,
+            `Content-Type: ${safeType}; name="${fallbackName}"; name*=UTF-8''${encodedName}`,
+            `Content-Disposition: attachment; filename="${fallbackName}"; filename*=UTF-8''${encodedName}`,
+            "Content-Transfer-Encoding: base64",
+            "",
+            content
+          );
+        }
+        lines.push(`--${boundary}--`, "");
+        return lines.join("\r\n");
+      }
+
+      function requestGmailToken(clientId) {
+        return new Promise((resolve, reject) => {
+          if (!window.google?.accounts?.oauth2) {
+            reject(new Error("Google sign-in did not load. Check your connection and try again."));
+            return;
+          }
+          const tokenClient = google.accounts.oauth2.initTokenClient({
+            client_id: clientId,
+            scope: "https://www.googleapis.com/auth/gmail.send",
+            callback: response => {
+              if (response.error) {
+                reject(new Error(response.error_description || response.error));
+              } else if (!response.access_token) {
+                reject(new Error("Google did not return an access token."));
+              } else {
+                resolve(response.access_token);
+              }
+            },
+            error_callback: error => reject(new Error(error.message || "Google sign-in was closed or blocked."))
+          });
+          tokenClient.requestAccessToken({ prompt: "select_account" });
+        });
+      }
+
+      async function sendMessage(accessToken, batch, files) {
+        const mime = await createMimeMessage(batch, files);
+        const raw = bytesToBase64(new TextEncoder().encode(mime))
+          .replace(/\+/g, "-")
+          .replace(/\//g, "_")
+          .replace(/=+$/, "");
+        const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ raw })
+        });
+        if (!response.ok) {
+          let reason = `Gmail returned error ${response.status}.`;
+          try {
+            const detail = await response.json();
+            reason = detail.error?.message || reason;
+          } catch {}
+          throw new Error(reason);
+        }
+      }
+
+      async function openGmail() {
+        if (sending) return;
         parseRecipients();
         if (!recipients.length) {
           setStatus("Add at least one valid email address.", "error");
@@ -296,25 +410,46 @@
           fields.sender.focus();
           return;
         }
-        const batch = getCurrentBatch();
-        const sender = fields.sender.value.trim();
-        const headers = [
-          `to=${encodeURIComponent(sender)}`,
-          `bcc=${batch.map(address => encodeURIComponent(address)).join(",")}`,
-          `subject=${encodeURIComponent(fields.subject.value)}`,
-          `body=${encodeURIComponent(getMessageBody())}`
-        ].join("&");
-        const draftUrl = `googlegmail://co?${headers}`;
-        if (draftUrl.length > 1800) {
-          setStatus("This draft is too large to open in Gmail. Shorten the message and try again.", "warning");
+        const clientId = fields.googleClientId.value.trim();
+        if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
+          setStatus("Open One-time Gmail setup and enter a valid Google OAuth Web client ID.", "error");
+          document.querySelector("details.setup").open = true;
+          fields.googleClientId.focus();
           return;
         }
-        const totalBatches = Math.ceil(recipients.length / batchSize);
-        const attachmentNotice = fields.attachments.files.length
-          ? " Add the selected file(s) again in Gmail using the paperclip before sending."
-          : "";
-        setStatus(`Opening Gmail for batch ${currentBatch + 1} of ${totalBatches}. Review the recipients and tap Send in Gmail.${attachmentNotice}`, "success");
-        window.location.href = draftUrl;
+        const files = [...fields.attachments.files];
+        const attachmentBytes = files.reduce((total, file) => total + file.size, 0);
+        if (attachmentBytes > maxAttachmentBytes) {
+          setStatus("Attachments must total 18 MB or less. Remove some files and try again.", "error");
+          return;
+        }
+        const totalMessages = Math.ceil(recipients.length / batchSize);
+        if (!window.confirm(`Send ${recipients.length} email address${recipients.length === 1 ? "" : "es"} in ${totalMessages} message${totalMessages === 1 ? "" : "s"} from your authorized Gmail account?${files.length ? ` ${files.length} attachment${files.length === 1 ? "" : "s"} will be included.` : ""}`)) {
+          return;
+        }
+        sending = true;
+        setFormDisabled(true);
+        setStatus("Connecting to Google. Choose the Gmail account you want to send from and approve the send permission.", "");
+        let sent = 0;
+        try {
+          const accessToken = await requestGmailToken(clientId);
+          for (let offset = 0; offset < recipients.length; offset += batchSize) {
+            const batch = recipients.slice(offset, offset + batchSize);
+            setStatus(`Sending message ${sent + 1} of ${totalMessages} (${batch.length} recipient${batch.length === 1 ? "" : "s"})…`);
+            await sendMessage(accessToken, batch, files);
+            sent += 1;
+          }
+          setStatus(`Gmail accepted all ${recipients.length} recipient${recipients.length === 1 ? "" : "s"} across ${sent} message${sent === 1 ? "" : "s"}. Check Gmail Sent for status; delivery can still fail or bounce.`, "success");
+        } catch (error) {
+          const accepted = Math.min(sent * batchSize, recipients.length);
+          const progress = sent
+            ? ` Gmail accepted ${accepted} recipient${accepted === 1 ? "" : "s"} before the error. Check Gmail Sent before retrying to avoid duplicate messages.`
+            : "";
+          setStatus(`Sending stopped. ${error.message}${progress}`, "error");
+        } finally {
+          sending = false;
+          setFormDisabled(false);
+        }
       }
 
       fields.recipientList.addEventListener("input", parseRecipients);
@@ -339,12 +474,15 @@
         input.focus();
       });
       fields.attachments.addEventListener("change", showAttachments);
-      fields.message.addEventListener("input", () => updateSummary(Math.ceil(recipients.length / batchSize)));
-      ui.previous.addEventListener("click", () => { currentBatch -= 1; parseRecipients(); setStatus(""); });
-      ui.next.addEventListener("click", () => { currentBatch += 1; parseRecipients(); setStatus(""); });
-      ui.openGmail.addEventListener("click", openGmail);
+      fields.googleClientId.addEventListener("change", () => {
+        const clientId = fields.googleClientId.value.trim();
+        if (clientId) localStorage.setItem("beepbeep-google-client-id", clientId);
+        else localStorage.removeItem("beepbeep-google-client-id");
+      });
+      fields.message.addEventListener("input", updateSummary);
+      ui.sendGmail.addEventListener("click", openGmail);
       parseRecipients();
-      updateSummary(0);
+      updateSummary();
     })();
   </script>
 </body>
