@@ -42,6 +42,21 @@
     input:focus, textarea:focus { border-color: #4268e5; box-shadow: 0 0 0 3px #4268e51c; }
     .hint { margin: 6px 0 0; color: #69778d; font-size: 12px; line-height: 1.5; }
     .field-error { color: #b42318; }
+    .recipient-list { display: grid; gap: 9px; }
+    .recipient-row { display: flex; align-items: center; gap: 8px; }
+    .recipient-row input { min-width: 0; }
+    .add-recipient {
+      display: inline-flex; align-items: center; gap: 7px; min-height: 36px; margin-top: 9px;
+      padding: 5px 10px; border: 1px solid #dce2ec; border-radius: 8px; color: #3157d5; background: #fff;
+    }
+    .add-recipient .plus { font-size: 20px; font-weight: 500; line-height: 1; }
+    .remove-recipient {
+      flex: 0 0 38px; width: 38px; min-height: 40px; padding: 5px; border-color: #dce2ec;
+      color: #69778d; background: #fff; font-size: 18px;
+    }
+    .attachment-list { display: grid; gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
+    .attachment-list li { overflow-wrap: anywhere; color: #46546b; font-size: 12px; }
+    input[type="file"] { padding: 8px; background: #fbfcfe; }
     .consent {
       display: flex; align-items: flex-start; gap: 10px; margin-top: 20px; padding: 13px;
       border: 1px solid #e5eaf2; border-radius: 9px; background: #f8faff;
@@ -100,15 +115,25 @@
         <input type="email" id="myEmail" placeholder="you@example.com" autocomplete="email">
         <p class="hint">Used as the To address so recipients can reply directly to you.</p>
 
-        <label for="emails">Recipient addresses</label>
-        <textarea id="emails" autocomplete="off" spellcheck="false" placeholder="name@example.com, contact@example.org&#10;You can paste a list separated by commas, spaces, or new lines."></textarea>
-        <p class="hint" id="recipientHint">Recipients are placed in BCC to keep their addresses private. Duplicate addresses are removed.</p>
+        <label for="recipient-1">Company email addresses (BCC)</label>
+        <div class="recipient-list" id="recipientList">
+          <div class="recipient-row">
+            <input type="email" id="recipient-1" autocomplete="email" aria-label="Company email address 1" placeholder="name@company.com">
+          </div>
+        </div>
+        <button type="button" class="add-recipient" id="addRecipient"><span class="plus" aria-hidden="true">+</span><span>Add another email</span></button>
+        <p class="hint" id="recipientHint">Add one address per field. Recipients are placed in BCC so they cannot see each other. Duplicate addresses are removed.</p>
 
         <label for="subject">Subject</label>
         <input type="text" id="subject" maxlength="200" placeholder="A clear, relevant subject">
 
         <label for="message">Message</label>
         <textarea id="message" rows="9" placeholder="Write your message here..."></textarea>
+
+        <label for="attachments">Attachments <span class="optional">(optional)</span></label>
+        <input type="file" id="attachments" multiple>
+        <ul class="attachment-list" id="attachmentList" aria-live="polite"></ul>
+        <p class="hint">Gmail cannot receive attachments directly from this page. After the draft opens, add these files again in Gmail using the paperclip button.</p>
 
         <label class="consent" for="permission">
           <input type="checkbox" id="permission">
@@ -150,9 +175,10 @@
       const emailPattern = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
       const fields = {
         sender: document.getElementById("myEmail"),
-        emails: document.getElementById("emails"),
+        recipientList: document.getElementById("recipientList"),
         subject: document.getElementById("subject"),
         message: document.getElementById("message"),
+        attachments: document.getElementById("attachments"),
         permission: document.getElementById("permission")
       };
       const ui = {
@@ -163,7 +189,9 @@
         batchLabel: document.getElementById("batchLabel"),
         previous: document.getElementById("previousBatch"),
         next: document.getElementById("nextBatch"),
-        openGmail: document.getElementById("openGmail")
+        openGmail: document.getElementById("openGmail"),
+        addRecipient: document.getElementById("addRecipient"),
+        attachmentList: document.getElementById("attachmentList")
       };
       let currentBatch = 0;
       let recipients = [];
@@ -175,12 +203,13 @@
         recipients = [];
         invalidEntries = [];
         duplicateCount = 0;
-        const entries = fields.emails.value.split(/[\s,;]+/).filter(Boolean);
+        const entries = [...fields.recipientList.querySelectorAll('input[type="email"]')]
+          .map(input => input.value.trim())
+          .filter(Boolean);
 
-        for (const rawEntry of entries) {
-          const entry = rawEntry.replace(/^<|>$/g, "");
+        for (const entry of entries) {
           if (!emailPattern.test(entry)) {
-            invalidEntries.push(rawEntry);
+            invalidEntries.push(entry);
             continue;
           }
           const key = entry.toLowerCase();
@@ -222,6 +251,37 @@
         return sender ? `${message}\n\n---\nPlease reply to: ${sender}` : message;
       }
 
+      function refreshRecipientLabels() {
+        const rows = [...fields.recipientList.querySelectorAll(".recipient-row")];
+        rows.forEach((row, index) => {
+          const input = row.querySelector('input[type="email"]');
+          input.id = `recipient-${index + 1}`;
+          input.setAttribute("aria-label", `Company email address ${index + 1}`);
+          const remove = row.querySelector(".remove-recipient");
+          if (index > 0 && !remove) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "remove-recipient";
+            button.setAttribute("aria-label", `Remove company email address ${index + 1}`);
+            button.textContent = "−";
+            row.append(button);
+          } else if (index === 0 && remove) {
+            remove.remove();
+          } else if (remove) {
+            remove.setAttribute("aria-label", `Remove company email address ${index + 1}`);
+          }
+        });
+      }
+
+      function showAttachments() {
+        ui.attachmentList.replaceChildren();
+        for (const file of fields.attachments.files) {
+          const item = document.createElement("li");
+          item.textContent = `${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+          ui.attachmentList.append(item);
+        }
+      }
+
       function openGmail() {
         parseRecipients();
         if (!recipients.length) {
@@ -256,11 +316,35 @@
           return;
         }
         const totalBatches = Math.ceil(recipients.length / batchSize);
-        setStatus(`Opening Gmail for batch ${currentBatch + 1} of ${totalBatches}. Review the recipients and tap Send in Gmail.`, "success");
+        const attachmentNotice = fields.attachments.files.length
+          ? " Add the selected file(s) again in Gmail using the paperclip before sending."
+          : "";
+        setStatus(`Opening Gmail for batch ${currentBatch + 1} of ${totalBatches}. Review the recipients and tap Send in Gmail.${attachmentNotice}`, "success");
         window.location.href = draftUrl;
       }
 
-      fields.emails.addEventListener("input", parseRecipients);
+      fields.recipientList.addEventListener("input", parseRecipients);
+      fields.recipientList.addEventListener("click", event => {
+        if (event.target.closest(".remove-recipient")) {
+          event.target.closest(".recipient-row").remove();
+          refreshRecipientLabels();
+          parseRecipients();
+        }
+      });
+      ui.addRecipient.addEventListener("click", () => {
+        const row = document.createElement("div");
+        row.className = "recipient-row";
+        const input = document.createElement("input");
+        input.type = "email";
+        input.autocomplete = "email";
+        input.placeholder = "name@company.com";
+        row.append(input);
+        fields.recipientList.append(row);
+        refreshRecipientLabels();
+        parseRecipients();
+        input.focus();
+      });
+      fields.attachments.addEventListener("change", showAttachments);
       fields.message.addEventListener("input", () => updateSummary(Math.ceil(recipients.length / batchSize)));
       ui.previous.addEventListener("click", () => { currentBatch -= 1; parseRecipients(); setStatus(""); });
       ui.next.addEventListener("click", () => { currentBatch += 1; parseRecipients(); setStatus(""); });
