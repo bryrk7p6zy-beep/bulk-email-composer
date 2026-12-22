@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>Bulk Email Composer</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #17243b;
+      background: #f5f7fb;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    button, input, textarea { font: inherit; }
+    .page { width: min(100% - 32px, 920px); margin: 44px auto; }
+    .topline { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+    .brand-mark {
+      display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px;
+      color: #fff; background: #3157d5; font-size: 20px; box-shadow: 0 7px 16px #3157d533;
+    }
+    .eyebrow { margin: 0 0 3px; color: #64728a; font-size: 12px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); letter-spacing: -.04em; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; }
+    .card { padding: 26px; border: 1px solid #e4e9f2; border-radius: 16px; background: #fff; box-shadow: 0 12px 35px #22345a0c; }
+    .section-heading { margin: 0 0 18px; font-size: 16px; }
+    label { display: block; margin: 17px 0 7px; color: #34425a; font-size: 13px; font-weight: 700; }
+    .optional { color: #7a879a; font-weight: 500; }
+    input, textarea {
+      display: block; width: 100%; padding: 11px 12px; border: 1px solid #d5dce8; border-radius: 8px;
+      outline: none; background: #fff; color: #17243b; font-size: 14px; transition: border-color .15s, box-shadow .15s;
+    }
+    textarea { min-height: 112px; resize: vertical; line-height: 1.55; }
+    #emails { min-height: 132px; }
+    input:focus, textarea:focus { border-color: #4268e5; box-shadow: 0 0 0 3px #4268e51c; }
+    .hint { margin: 6px 0 0; color: #69778d; font-size: 12px; line-height: 1.5; }
+    .field-error { color: #b42318; }
+    .consent {
+      display: flex; align-items: flex-start; gap: 10px; margin-top: 20px; padding: 13px;
+      border: 1px solid #e5eaf2; border-radius: 9px; background: #f8faff;
+      color: #46546b; font-size: 12px; line-height: 1.5;
+    }
+    .consent input { flex: 0 0 auto; width: 16px; height: 16px; margin: 1px 0 0; accent-color: #3157d5; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+    button {
+      min-height: 42px; padding: 10px 15px; border: 1px solid transparent; border-radius: 8px;
+      cursor: pointer; font-size: 13px; font-weight: 700; transition: background .15s, transform .15s;
+    }
+    button:hover:not(:disabled) { transform: translateY(-1px); }
+    button:focus-visible { outline: 3px solid #3157d555; outline-offset: 2px; }
+    button:disabled { cursor: not-allowed; opacity: .48; }
+    .primary { color: white; background: #3157d5; }
+    .primary:hover:not(:disabled) { background: #2648bb; }
+    .secondary { color: #34425a; border-color: #dce2ec; background: white; }
+    .secondary:hover:not(:disabled) { background: #f4f6fa; }
+    .status { min-height: 21px; margin: 13px 0 0; color: #40506a; font-size: 13px; line-height: 1.5; }
+    .status[data-kind="success"] { color: #13734b; }
+    .status[data-kind="error"] { color: #b42318; }
+    .status[data-kind="warning"] { color: #9a5b08; }
+    .sidebar { display: grid; gap: 14px; }
+    .summary { padding: 20px; }
+    .summary h2 { margin: 0 0 15px; font-size: 14px; }
+    .stat { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid #edf0f5; color: #64728a; font-size: 12px; }
+    .stat strong { color: #17243b; font-size: 13px; }
+    .batch-control { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
+    .batch-control button { min-height: 34px; padding: 6px 10px; font-size: 12px; }
+    .batch-label { color: #34425a; font-size: 12px; font-weight: 700; }
+    .note { padding: 17px; border: 1px solid #e7ebf2; border-radius: 12px; background: #f9faff; color: #5b6980; font-size: 12px; line-height: 1.6; }
+    .note strong { display: block; margin-bottom: 5px; color: #34425a; }
+    .footer { margin: 18px 0 0; color: #7a879a; font-size: 11px; line-height: 1.55; }
+    @media (max-width: 720px) {
+      .page { margin: 26px auto; }
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+      .card { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="topline">
+      <div class="brand-mark" aria-hidden="true">✉</div>
+      <div>
+        <p class="eyebrow">Simple, private, in your email app</p>
+        <h1>Bulk Email Composer</h1>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="card" aria-labelledby="compose-title">
+        <h2 class="section-heading" id="compose-title">Compose a message</h2>
+        <label for="myEmail">Your email <span class="optional">(optional)</span></label>
+        <input type="email" id="myEmail" placeholder="you@example.com" autocomplete="email">
+        <p class="hint">Used as the To address so recipients can reply directly to you.</p>
+
+        <label for="emails">Recipient addresses</label>
+        <textarea id="emails" autocomplete="off" spellcheck="false" placeholder="name@example.com, contact@example.org&#10;You can paste a list separated by commas, spaces, or new lines."></textarea>
+        <p class="hint" id="recipientHint">Recipients are placed in BCC to keep their addresses private. Duplicate addresses are removed.</p>
+
+        <label for="subject">Subject</label>
+        <input type="text" id="subject" maxlength="200" placeholder="A clear, relevant subject">
+
+        <label for="message">Message</label>
+        <textarea id="message" rows="9" placeholder="Write your message here..."></textarea>
+
+        <label class="consent" for="permission">
+          <input type="checkbox" id="permission">
+          <span>I have permission to contact these people, and this message is relevant to them. I will follow applicable email and privacy rules.</span>
+        </label>
+
+        <div class="actions">
+          <button type="button" class="primary" id="openDraft">Open batch in email app</button>
+          <button type="button" class="secondary" id="copyBatch">Copy current BCC batch</button>
+          <button type="button" class="secondary" id="copyMessage">Copy message</button>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </section>
+
+      <aside class="sidebar" aria-label="Sending details">
+        <section class="card summary">
+          <h2>Recipient summary</h2>
+          <div class="stat"><span>Valid unique addresses</span><strong id="validCount">0</strong></div>
+          <div class="stat"><span>Duplicates removed</span><strong id="duplicateCount">0</strong></div>
+          <div class="stat"><span>Invalid entries</span><strong id="invalidCount">0</strong></div>
+          <div class="stat"><span>Addresses per batch</span><strong>25</strong></div>
+          <div class="batch-control">
+            <button type="button" class="secondary" id="previousBatch" aria-label="Previous batch">Previous</button>
+            <span class="batch-label" id="batchLabel">Batch 0 of 0</span>
+            <button type="button" class="secondary" id="nextBatch" aria-label="Next batch">Next</button>
+          </div>
+          <p class="hint">Each click opens one draft only. Review it in your email app before sending.</p>
+        </section>
+        <div class="note">
+          <strong>Designed for careful outreach</strong>
+          This page does not send or store email. It opens a draft in your email app. Send only to people who expect to hear from you, and honor opt-outs.
+        </div>
+      </aside>
+    </div>
+    <p class="footer">Your recipient list and message stay in this browser. Large recipient lists are split into small BCC batches to avoid oversized email drafts.</p>
+  </main>
+
+  <script>
+    (() => {
+      const batchSize = 25;
+      const emailPattern = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+      const fields = {
+        sender: document.getElementById("myEmail"),
+        emails: document.getElementById("emails"),
+        subject: document.getElementById("subject"),
+        message: document.getElementById("message"),
+        permission: document.getElementById("permission")
+      };
+      const ui = {
+        status: document.getElementById("status"),
+        valid: document.getElementById("validCount"),
+        duplicates: document.getElementById("duplicateCount"),
+        invalid: document.getElementById("invalidCount"),
+        batchLabel: document.getElementById("batchLabel"),
+        previous: document.getElementById("previousBatch"),
+        next: document.getElementById("nextBatch"),
+        open: document.getElementById("openDraft"),
+        copyBatch: document.getElementById("copyBatch"),
+        copyMessage: document.getElementById("copyMessage")
+      };
+      let currentBatch = 0;
+      let recipients = [];
+      let invalidEntries = [];
+      let duplicateCount = 0;
+
+      function parseRecipients() {
+        const unique = new Set();
+        recipients = [];
+        invalidEntries = [];
+        duplicateCount = 0;
+        const entries = fields.emails.value.split(/[\s,;]+/).filter(Boolean);
+
+        for (const rawEntry of entries) {
+          const entry = rawEntry.replace(/^<|>$/g, "");
+          if (!emailPattern.test(entry)) {
+            invalidEntries.push(rawEntry);
+            continue;
+          }
+          const key = entry.toLowerCase();
+          if (unique.has(key)) {
+            duplicateCount += 1;
+            continue;
+          }
+          unique.add(key);
+          recipients.push(entry);
+        }
+        const totalBatches = Math.ceil(recipients.length / batchSize);
+        currentBatch = Math.min(currentBatch, Math.max(0, totalBatches - 1));
+        updateSummary(totalBatches);
+      }
+
+      function updateSummary(totalBatches) {
+        ui.valid.textContent = String(recipients.length);
+        ui.duplicates.textContent = String(duplicateCount);
+        ui.invalid.textContent = String(invalidEntries.length);
+        ui.batchLabel.textContent = `Batch ${totalBatches ? currentBatch + 1 : 0} of ${totalBatches}`;
+        ui.previous.disabled = currentBatch <= 0;
+        ui.next.disabled = totalBatches === 0 || currentBatch >= totalBatches - 1;
+        ui.open.disabled = recipients.length === 0;
+        ui.copyBatch.disabled = recipients.length === 0;
+        ui.copyMessage.disabled = !fields.message.value.trim();
+      }
+
+      function getCurrentBatch() {
+        const start = currentBatch * batchSize;
+        return recipients.slice(start, start + batchSize);
+      }
+
+      function setStatus(message, kind = "") {
+        ui.status.textContent = message;
+        ui.status.dataset.kind = kind;
+      }
+
+      function getMessageBody() {
+        const message = fields.message.value.trim();
+        const sender = fields.sender.value.trim();
+        return sender ? `${message}\n\n---\nPlease reply to: ${sender}` : message;
+      }
+
+      function openDraft() {
+        parseRecipients();
+        if (!recipients.length) {
+          setStatus("Add at least one valid email address.", "error");
+          return;
+        }
+        if (invalidEntries.length) {
+          setStatus(`Fix or remove ${invalidEntries.length} invalid entr${invalidEntries.length === 1 ? "y" : "ies"} before opening a draft.`, "error");
+          return;
+        }
+        if (!fields.permission.checked) {
+          setStatus("Confirm that these recipients expect this message before continuing.", "error");
+          fields.permission.focus();
+          return;
+        }
+        if (fields.sender.value.trim() && !fields.sender.validity.valid) {
+          setStatus("Enter a valid email address for replies, or leave the field blank.", "error");
+          fields.sender.focus();
+          return;
+        }
+        const batch = getCurrentBatch();
+        const sender = fields.sender.value.trim();
+        const headers = [
+          `bcc=${encodeURIComponent(batch.join(","))}`,
+          `subject=${encodeURIComponent(fields.subject.value)}`,
+          `body=${encodeURIComponent(getMessageBody())}`
+        ].join("&");
+        const mailto = `mailto:${encodeURIComponent(sender)}?${headers}`;
+        if (mailto.length > 1800) {
+          setStatus("This draft is too large for a mail link. Shorten the message or copy the BCC batch and paste it into your email app.", "warning");
+          return;
+        }
+        setStatus(`Opening draft for batch ${currentBatch + 1} of ${Math.ceil(recipients.length / batchSize)}. Review it before sending.`, "success");
+        window.location.href = mailto;
+      }
+
+      async function copyText(value, successMessage) {
+        try {
+          await navigator.clipboard.writeText(value);
+          setStatus(successMessage, "success");
+        } catch (error) {
+          setStatus("Clipboard access was denied. Select and copy the text manually.", "error");
+        }
+      }
+
+      fields.emails.addEventListener("input", parseRecipients);
+      fields.message.addEventListener("input", () => updateSummary(Math.ceil(recipients.length / batchSize)));
+      ui.previous.addEventListener("click", () => { currentBatch -= 1; parseRecipients(); setStatus(""); });
+      ui.next.addEventListener("click", () => { currentBatch += 1; parseRecipients(); setStatus(""); });
+      ui.open.addEventListener("click", openDraft);
+      ui.copyBatch.addEventListener("click", () => {
+        parseRecipients();
+        const batch = getCurrentBatch();
+        if (!batch.length) return setStatus("Add valid addresses before copying a batch.", "error");
+        return copyText(batch.join(", "), `Copied ${batch.length} address${batch.length === 1 ? "" : "es"} from this BCC batch.`);
+      });
+      ui.copyMessage.addEventListener("click", () => {
+        const message = getMessageBody();
+        if (!message.trim()) return setStatus("Write a message before copying it.", "error");
+        return copyText(message, "Copied your message.");
+      });
+      parseRecipients();
+      updateSummary(0);
+    })();
+  </script>
+</body>
+</html>
