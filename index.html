@@ -113,10 +113,7 @@
         </label>
 
         <div class="actions">
-          <button type="button" class="primary" id="openGmail">Open draft in Gmail app</button>
-          <button type="button" class="secondary" id="openGmailWeb">Open Gmail in browser</button>
-          <button type="button" class="secondary" id="copyBatch">Copy current BCC batch</button>
-          <button type="button" class="secondary" id="copyMessage">Copy message</button>
+          <button type="button" class="primary" id="openGmail">Continue to Gmail to send</button>
         </div>
         <p class="status" id="status" role="status" aria-live="polite"></p>
       </section>
@@ -133,11 +130,11 @@
             <span class="batch-label" id="batchLabel">Batch 0 of 0</span>
             <button type="button" class="secondary" id="nextBatch" aria-label="Next batch">Next</button>
           </div>
-          <p class="hint">Each click opens one draft only. Gmail must be installed for the app button. Review the BCC list and Gmail account before sending.</p>
+          <p class="hint">Gmail must be installed. Review the BCC list and sender account in Gmail, then tap Send.</p>
         </section>
         <div class="note">
           <strong>Designed for careful outreach</strong>
-          This page does not send or store email. It opens a draft in your email app. Send only to people who expect to hear from you, and honor opt-outs.
+          This page does not send or store email. It opens a Gmail draft for you to review and send. Contact only people who expect to hear from you, and honor opt-outs.
         </div>
       </aside>
     </div>
@@ -163,10 +160,7 @@
         batchLabel: document.getElementById("batchLabel"),
         previous: document.getElementById("previousBatch"),
         next: document.getElementById("nextBatch"),
-        openGmail: document.getElementById("openGmail"),
-        openGmailWeb: document.getElementById("openGmailWeb"),
-        copyBatch: document.getElementById("copyBatch"),
-        copyMessage: document.getElementById("copyMessage")
+        openGmail: document.getElementById("openGmail")
       };
       let currentBatch = 0;
       let recipients = [];
@@ -207,9 +201,6 @@
         ui.previous.disabled = currentBatch <= 0;
         ui.next.disabled = totalBatches === 0 || currentBatch >= totalBatches - 1;
         ui.openGmail.disabled = recipients.length === 0;
-        ui.openGmailWeb.disabled = recipients.length === 0;
-        ui.copyBatch.disabled = recipients.length === 0;
-        ui.copyMessage.disabled = !fields.message.value.trim();
       }
 
       function getCurrentBatch() {
@@ -228,7 +219,7 @@
         return sender ? `${message}\n\n---\nPlease reply to: ${sender}` : message;
       }
 
-      function openDraft(destination) {
+      function openGmail() {
         parseRecipients();
         if (!recipients.length) {
           setStatus("Add at least one valid email address.", "error");
@@ -256,49 +247,21 @@
           `subject=${encodeURIComponent(fields.subject.value)}`,
           `body=${encodeURIComponent(getMessageBody())}`
         ].join("&");
-        const draftUrl = destination === "app"
-          ? `googlegmail://co?${headers}`
-          : `https://mail.google.com/mail/?view=cm&fs=1&${headers}`;
+        const draftUrl = `googlegmail://co?${headers}`;
         if (draftUrl.length > 1800) {
-          setStatus("This draft is too large for a mail link. Shorten the message or copy the BCC batch and paste it into your email app.", "warning");
+          setStatus("This draft is too large to open in Gmail. Shorten the message and try again.", "warning");
           return;
         }
         const totalBatches = Math.ceil(recipients.length / batchSize);
-        if (destination === "app") {
-          setStatus(`Opening Gmail for batch ${currentBatch + 1} of ${totalBatches}. If Gmail does not open, install it or use “Open Gmail in browser”.`, "success");
-          window.location.href = draftUrl;
-        } else {
-          setStatus(`Opening Gmail in your browser for batch ${currentBatch + 1} of ${totalBatches}. Review it before sending.`, "success");
-          window.open(draftUrl, "_blank", "noopener");
-        }
-      }
-
-      async function copyText(value, successMessage) {
-        try {
-          await navigator.clipboard.writeText(value);
-          setStatus(successMessage, "success");
-        } catch (error) {
-          setStatus("Clipboard access was denied. Select and copy the text manually.", "error");
-        }
+        setStatus(`Opening Gmail for batch ${currentBatch + 1} of ${totalBatches}. Review the recipients and tap Send in Gmail.`, "success");
+        window.location.href = draftUrl;
       }
 
       fields.emails.addEventListener("input", parseRecipients);
       fields.message.addEventListener("input", () => updateSummary(Math.ceil(recipients.length / batchSize)));
       ui.previous.addEventListener("click", () => { currentBatch -= 1; parseRecipients(); setStatus(""); });
       ui.next.addEventListener("click", () => { currentBatch += 1; parseRecipients(); setStatus(""); });
-      ui.openGmail.addEventListener("click", () => openDraft("app"));
-      ui.openGmailWeb.addEventListener("click", () => openDraft("web"));
-      ui.copyBatch.addEventListener("click", () => {
-        parseRecipients();
-        const batch = getCurrentBatch();
-        if (!batch.length) return setStatus("Add valid addresses before copying a batch.", "error");
-        return copyText(batch.join(", "), `Copied ${batch.length} address${batch.length === 1 ? "" : "es"} from this BCC batch.`);
-      });
-      ui.copyMessage.addEventListener("click", () => {
-        const message = getMessageBody();
-        if (!message.trim()) return setStatus("Write a message before copying it.", "error");
-        return copyText(message, "Copied your message.");
-      });
+      ui.openGmail.addEventListener("click", openGmail);
       parseRecipients();
       updateSummary(0);
     })();
