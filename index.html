@@ -248,7 +248,7 @@
         const batch = getCurrentBatch();
         const sender = fields.sender.value.trim();
         const headers = [
-          `bcc=${encodeURIComponent(batch.join(","))}`,
+          `bcc=${batch.map(address => encodeURIComponent(address)).join(",")}`,
           `subject=${encodeURIComponent(fields.subject.value)}`,
           `body=${encodeURIComponent(getMessageBody())}`
         ].join("&");
