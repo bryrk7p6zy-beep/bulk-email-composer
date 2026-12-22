@@ -57,8 +57,13 @@
     .attachment-list { display: grid; gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
     .attachment-list li { overflow-wrap: anywhere; color: #46546b; font-size: 12px; }
     input[type="file"] { padding: 8px; background: #fbfcfe; }
-    details.setup { margin-top: 17px; color: #526179; font-size: 12px; }
-    details.setup summary { cursor: pointer; color: #3157d5; font-weight: 700; }
+    details.setup { margin-top: 8px; color: #526179; font-size: 12px; }
+    details.setup summary {
+      display: inline-block; cursor: pointer; color: #8490a2; font-size: 11px;
+      font-weight: 500; list-style: none;
+    }
+    details.setup summary::-webkit-details-marker { display: none; }
+    details.setup summary::before { content: "⚙ "; }
     details.setup ol { padding-left: 20px; line-height: 1.65; }
     details.setup a { color: #3157d5; }
     details.setup input { margin-top: 8px; }
@@ -147,17 +152,6 @@
           <button type="button" class="primary" id="sendGmail">Send directly with Gmail</button>
         </div>
         <p class="status" id="status" role="status" aria-live="polite"></p>
-        <details class="setup">
-          <summary>One-time Gmail setup</summary>
-          <ol>
-            <li>In <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>, create or choose a project and enable the Gmail API.</li>
-            <li>Configure the OAuth consent screen. If the app is in testing, add your Gmail address as a test user.</li>
-            <li>Create an OAuth client ID with application type <strong>Web application</strong> and add this authorized JavaScript origin: <code>https://bryrk7p6zy-beep.github.io</code>.</li>
-            <li>Paste the client ID here. It is a public identifier, not a password or client secret.</li>
-          </ol>
-          <label for="googleClientId">Google OAuth client ID</label>
-          <input type="text" id="googleClientId" placeholder="123456789-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
-        </details>
       </section>
 
       <aside class="sidebar" aria-label="Sending details">
@@ -171,7 +165,20 @@
         </section>
       </aside>
     </div>
-    <p class="footer">BeepBeep does not store your recipients, message, or files. After you authorize it, the page sends them directly to Gmail; Gmail stores sent messages in your account.</p>
+    <footer class="footer">
+      <p>BeepBeep does not store your recipients, message, or files. After you authorize it, the page sends them directly to Gmail; Gmail stores sent messages in your account.</p>
+      <details class="setup">
+        <summary>Gmail settings</summary>
+        <ol>
+          <li>In <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>, create or choose a project and enable the Gmail API.</li>
+          <li>Configure the OAuth consent screen. If the app is in testing, add your Gmail address as a test user.</li>
+          <li>Create an OAuth client ID with application type <strong>Web application</strong> and add this authorized JavaScript origin: <code>https://bryrk7p6zy-beep.github.io</code>.</li>
+          <li>Paste the client ID here. It is a public identifier, not a password or client secret.</li>
+        </ol>
+        <label for="googleClientId">Google OAuth client ID</label>
+        <input type="text" id="googleClientId" placeholder="123456789-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+      </details>
+    </footer>
   </main>
 
   <script>
@@ -242,6 +249,7 @@
         document.querySelectorAll(".card input, .card textarea, .card button").forEach(control => {
           control.disabled = disabled;
         });
+        fields.googleClientId.disabled = disabled;
         updateSummary();
       }
 
@@ -412,7 +420,7 @@
         }
         const clientId = fields.googleClientId.value.trim();
         if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
-          setStatus("Open One-time Gmail setup and enter a valid Google OAuth Web client ID.", "error");
+          setStatus("Open Gmail settings and enter a valid Google OAuth Web client ID.", "error");
           document.querySelector("details.setup").open = true;
           fields.googleClientId.focus();
           return;
