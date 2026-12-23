@@ -27,9 +27,14 @@
       color: #fff; background: #3157d5; font-size: 20px; box-shadow: 0 7px 16px #3157d533;
     }
     .eyebrow { margin: 0 0 3px; color: #64728a; font-size: 12px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
-    h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); letter-spacing: -.04em; }
-    h1 a { color: inherit; text-decoration: none; }
-    h1 a:hover { color: #3157d5; }
+    .brand-name { margin: 0; font-size: 20px; font-weight: 750; letter-spacing: -.04em; }
+    .intro-card { max-width: 700px; margin: 0 auto 18px; }
+    .intro-card h1 { margin: 0; font-size: clamp(30px, 6vw, 42px); letter-spacing: -.045em; }
+    .intro-copy { max-width: 590px; margin: 10px 0 16px; color: #526179; font-size: 15px; line-height: 1.65; }
+    .feature-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; color: #34425a; font-size: 13px; }
+    .feature-list li::before { content: "✓"; margin-right: 9px; color: #13734b; font-weight: 800; }
+    .policy-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 17px; font-size: 12px; }
+    .policy-links a { color: #3157d5; font-weight: 650; }
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; }
     .card { padding: 26px; border: 1px solid #e4e9f2; border-radius: 16px; background: #fff; box-shadow: 0 12px 35px #22345a0c; }
     .section-heading { margin: 0 0 18px; font-size: 16px; }
@@ -121,9 +126,24 @@
       <div class="brand-mark" aria-hidden="true">✉</div>
       <div>
         <p class="eyebrow">Bulk Email Composer</p>
-        <h1><a href="./">BeepBeep</a></h1>
+        <p class="brand-name">BeepBeep</p>
       </div>
     </header>
+
+    <section class="card intro-card" aria-labelledby="public-title">
+      <h1 id="public-title">BeepBeep</h1>
+      <p class="intro-copy">A simple way to send job inquiry emails with attachments directly through your own Gmail account. Sign in, prepare your message, and send it to company contacts.</p>
+      <ul class="feature-list">
+        <li>Send from your own Google account after you authorize Gmail access.</li>
+        <li>Keep recipients private with BCC groups of up to 25.</li>
+        <li>Attach files up to 8 MB total; the browser keeps your message and files locally.</li>
+        <li>Track a 30-recipient rolling 24-hour limit separately for each signed-in account on this browser.</li>
+      </ul>
+      <nav class="policy-links" aria-label="Public information">
+        <a href="./privacy.html">Privacy policy</a>
+        <a href="./terms.html">Terms of service</a>
+      </nav>
+    </section>
 
     <section class="card signin-card" id="signInView" aria-labelledby="signInTitle">
       <h2 id="signInTitle">Sign in with Google to start using BeepBeep</h2>
