@@ -385,6 +385,26 @@
         });
       }
 
+      function getGmailErrorMessage(status, detail) {
+        const reasons = detail?.error?.errors?.map(item => item.reason) || [];
+        if (
+          status === 429 ||
+          reasons.some(reason => ["rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded", "quotaExceeded"].includes(reason))
+        ) {
+          return "Gmail has temporarily limited sending for this account. Wait and try again later. Check Gmail Sent before retrying to avoid duplicate messages.";
+        }
+        if (status === 401) {
+          return "Your Google authorization expired or was declined. Reconnect your Gmail account and try again.";
+        }
+        if (status === 403) {
+          return "Google did not allow this send. Check that Gmail sending is enabled for your account and that the app has permission.";
+        }
+        if (status >= 500) {
+          return "Gmail is temporarily unavailable. Wait a little and try again. Check Gmail Sent first if a message may already have been accepted.";
+        }
+        return detail?.error?.message || `Gmail could not send this message (error ${status}).`;
+      }
+
       async function sendMessage(accessToken, batch, files) {
         const mime = await createMimeMessage(batch, files);
         const raw = bytesToBase64(new TextEncoder().encode(mime))
@@ -400,12 +420,18 @@
           body: JSON.stringify({ raw })
         });
         if (!response.ok) {
-          let reason = `Gmail returned error ${response.status}.`;
+          let detail;
           try {
-            const detail = await response.json();
-            reason = detail.error?.message || reason;
+            detail = await response.json();
           } catch {}
-          throw new Error(reason);
+          const error = new Error(getGmailErrorMessage(response.status, detail));
+          error.name = response.status === 429 ||
+            detail?.error?.errors?.some(item =>
+              ["rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded", "quotaExceeded"].includes(item.reason)
+            )
+            ? "SendingLimitError"
+            : "GmailSendError";
+          throw error;
         }
       }
 
@@ -468,7 +494,8 @@
           const progress = sent
             ? ` Gmail accepted ${accepted} recipient${accepted === 1 ? "" : "s"} before the error. Check Gmail Sent before retrying to avoid duplicate messages.`
             : "";
-          setStatus(`Sending stopped. ${error.message}${progress}`, "error");
+          const kind = error.name === "SendingLimitError" ? "warning" : "error";
+          setStatus(`${error.message}${progress}`, kind);
         } finally {
           sending = false;
           setFormDisabled(false);
