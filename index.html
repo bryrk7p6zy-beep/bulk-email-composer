@@ -141,7 +141,7 @@
         <label for="attachments">Attachments <span class="optional">(optional)</span></label>
         <input type="file" id="attachments" multiple>
         <ul class="attachment-list" id="attachmentList" aria-live="polite"></ul>
-        <p class="hint">Selected files are sent with the email. Keep total attachments under 18 MB.</p>
+        <p class="hint">Selected files are sent with the email. To keep Safari stable, keep total attachments under 8 MB.</p>
 
         <label class="consent" for="permission">
           <input type="checkbox" id="permission">
@@ -185,7 +185,7 @@
   <script>
     (() => {
       const batchSize = 25;
-      const maxAttachmentBytes = 18 * 1024 * 1024;
+      const maxAttachmentBytes = 8 * 1024 * 1024;
       const emailPattern = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
       const fields = {
         sender: document.getElementById("myEmail"),
@@ -297,12 +297,23 @@
       }
 
       function bytesToBase64(bytes) {
-        let binary = "";
-        const chunkSize = 0x8000;
+        let encoded = "";
+        const chunkSize = 0x6000;
         for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-          binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+          const binary = String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+          encoded += btoa(binary);
         }
-        return btoa(binary);
+        return encoded;
+      }
+
+      async function fileToBase64(file) {
+        const chunkSize = 0x6000;
+        let encoded = "";
+        for (let offset = 0; offset < file.size; offset += chunkSize) {
+          const bytes = new Uint8Array(await file.slice(offset, offset + chunkSize).arrayBuffer());
+          encoded += bytesToBase64(bytes);
+        }
+        return encoded;
       }
 
       function wrapBase64(value) {
@@ -336,7 +347,7 @@
           const encodedName = encodeURIComponent(file.name).replace(/['()*]/g, character =>
             `%${character.charCodeAt(0).toString(16).toUpperCase()}`
           );
-          const content = wrapBase64(bytesToBase64(new Uint8Array(await file.arrayBuffer())));
+          const content = wrapBase64(await fileToBase64(file));
           lines.push(
             `--${boundary}`,
             `Content-Type: ${safeType}; name="${fallbackName}"; name*=UTF-8''${encodedName}`,
@@ -426,10 +437,10 @@
           fields.googleClientId.focus();
           return;
         }
-        const files = [...fields.attachments.files];
+        let files = [...fields.attachments.files];
         const attachmentBytes = files.reduce((total, file) => total + file.size, 0);
         if (attachmentBytes > maxAttachmentBytes) {
-          setStatus("Attachments must total 18 MB or less. Remove some files and try again.", "error");
+          setStatus("Attachments must total 8 MB or less to keep Safari stable. Remove some files and try again.", "error");
           return;
         }
         const totalMessages = Math.ceil(recipients.length / batchSize);
@@ -448,6 +459,9 @@
             await sendMessage(accessToken, batch, files);
             sent += 1;
           }
+          files = [];
+          fields.attachments.value = "";
+          showAttachments();
           setStatus(`Gmail accepted all ${recipients.length} recipient${recipients.length === 1 ? "" : "s"} across ${sent} message${sent === 1 ? "" : "s"}. Check Gmail Sent for status; delivery can still fail or bounce.`, "success");
         } catch (error) {
           const accepted = Math.min(sent * batchSize, recipients.length);
@@ -490,6 +504,13 @@
       });
       fields.message.addEventListener("input", updateSummary);
       ui.sendGmail.addEventListener("click", openGmail);
+      window.addEventListener("pageshow", () => {
+        if (sending) {
+          sending = false;
+          setFormDisabled(false);
+          setStatus("Page restored. Check Gmail Sent before trying again, so you don’t send duplicates.", "warning");
+        }
+      });
       parseRecipients();
       updateSummary();
     })();
