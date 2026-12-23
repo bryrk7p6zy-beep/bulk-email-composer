@@ -89,6 +89,7 @@
     .status[data-kind="success"] { color: #13734b; }
     .status[data-kind="error"] { color: #b42318; }
     .status[data-kind="warning"] { color: #9a5b08; }
+    .daily-limit-note { margin: 4px 0 0; color: #9a5b08; font-size: 11px; }
     .sidebar { display: grid; gap: 14px; }
     .summary { padding: 20px; }
     .summary h2 { margin: 0 0 15px; font-size: 14px; }
@@ -159,11 +160,13 @@
           <div class="stat"><span>Duplicates removed</span><strong id="duplicateCount">0</strong></div>
           <div class="stat"><span>Invalid entries</span><strong id="invalidCount">0</strong></div>
           <div class="stat"><span>Messages to send</span><strong id="messageCount">0</strong></div>
+          <div class="stat"><span>Daily recipients remaining</span><strong id="dailyRemaining">30</strong></div>
+          <p class="daily-limit-note" id="dailyLimitNote" aria-live="off" hidden></p>
         </section>
       </aside>
     </div>
     <footer class="footer">
-      <p><strong>Sending limits:</strong> Recipients are sent privately in BCC groups of up to 25. Attachments are limited to 8 MB total. Gmail’s own daily sending limits apply; BeepBeep does not add a separate 30-email daily limit.</p>
+      <p><strong>Sending limits:</strong> BeepBeep allows 30 recipients per rolling 24 hours on this browser. Recipients are sent privately in BCC groups of up to 25; attachments are limited to 8 MB total. Gmail’s own daily sending limits also apply.</p>
       <p>BeepBeep does not store your recipients, message, or files. After you authorize it, the page sends them directly to Gmail; Gmail stores sent messages in your account.</p>
       <p><a href="./privacy.html">Privacy policy</a> · <a href="./terms.html">Terms of service</a> · Support: <a href="mailto:badisbenkalifa10@gmail.com">badisbenkalifa10@gmail.com</a></p>
       <details class="setup">
@@ -183,6 +186,9 @@
   <script>
     (() => {
       const batchSize = 25;
+      const dailyRecipientLimit = 30;
+      const sendingWindowMs = 24 * 60 * 60 * 1000;
+      const sendingHistoryKey = "beepbeep-successful-recipient-sends-v1";
       const maxAttachmentBytes = 8 * 1024 * 1024;
       const emailPattern = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
       const fields = {
@@ -200,6 +206,8 @@
         duplicates: document.getElementById("duplicateCount"),
         invalid: document.getElementById("invalidCount"),
         messageCount: document.getElementById("messageCount"),
+        dailyRemaining: document.getElementById("dailyRemaining"),
+        dailyLimitNote: document.getElementById("dailyLimitNote"),
         sendGmail: document.getElementById("sendGmail"),
         addRecipient: document.getElementById("addRecipient"),
         attachmentList: document.getElementById("attachmentList")
@@ -208,8 +216,82 @@
       let invalidEntries = [];
       let duplicateCount = 0;
       let sending = false;
+      let historyStorageAvailable = true;
+      let sendHistory = [];
+      let countdownTimer = null;
 
-      fields.googleClientId.value = localStorage.getItem("beepbeep-google-client-id") || fields.googleClientId.value;
+      try {
+        fields.googleClientId.value = localStorage.getItem("beepbeep-google-client-id") || fields.googleClientId.value;
+        sendHistory = readSendHistory();
+      } catch {
+        historyStorageAvailable = false;
+      }
+
+      function readSendHistory() {
+        const now = Date.now();
+        const stored = JSON.parse(localStorage.getItem(sendingHistoryKey) || "[]");
+        if (!Array.isArray(stored)) return [];
+        return stored.filter(entry =>
+          Number.isFinite(entry?.sentAt) &&
+          Number.isInteger(entry?.count) &&
+          entry.count > 0 &&
+          entry.sentAt > now - sendingWindowMs &&
+          entry.sentAt <= now
+        );
+      }
+
+      function saveSendHistory() {
+        const now = Date.now();
+        sendHistory = sendHistory.filter(entry => entry.sentAt > now - sendingWindowMs);
+        localStorage.setItem(sendingHistoryKey, JSON.stringify(sendHistory));
+      }
+
+      function getSentInWindow() {
+        const now = Date.now();
+        sendHistory = sendHistory.filter(entry => entry.sentAt > now - sendingWindowMs);
+        return sendHistory.reduce((total, entry) => total + entry.count, 0);
+      }
+
+      function formatCountdown(milliseconds) {
+        const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor((seconds % 3600) / 60);
+        const remainder = seconds % 60;
+        return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+      }
+
+      function updateDailyLimit() {
+        if (!historyStorageAvailable) {
+          ui.dailyRemaining.textContent = "Unavailable";
+          ui.dailyLimitNote.hidden = false;
+          ui.dailyLimitNote.textContent = "Enable browser storage to use the daily sending limit safely.";
+          return;
+        }
+        const now = Date.now();
+        const sent = getSentInWindow();
+        const remaining = Math.max(0, dailyRecipientLimit - sent);
+        ui.dailyRemaining.textContent = String(remaining);
+        ui.dailyLimitNote.hidden = remaining > 0;
+
+        if (remaining === 0) {
+          const nextAvailableAt = Math.min(...sendHistory.map(entry => entry.sentAt + sendingWindowMs));
+          ui.dailyLimitNote.textContent = `Daily limit reached. You can send again in ${formatCountdown(nextAvailableAt - now)}.`;
+          if (countdownTimer === null) {
+            countdownTimer = window.setInterval(() => {
+              updateDailyLimit();
+              if (getSentInWindow() < dailyRecipientLimit) {
+                window.clearInterval(countdownTimer);
+                countdownTimer = null;
+                updateSummary();
+              }
+            }, 1000);
+          }
+        } else if (countdownTimer !== null) {
+          window.clearInterval(countdownTimer);
+          countdownTimer = null;
+        }
+        updateSummary();
+      }
 
       function parseRecipients() {
         const unique = new Set();
@@ -241,7 +323,7 @@
         ui.duplicates.textContent = String(duplicateCount);
         ui.invalid.textContent = String(invalidEntries.length);
         ui.messageCount.textContent = String(Math.ceil(recipients.length / batchSize));
-        ui.sendGmail.disabled = sending || recipients.length === 0;
+        ui.sendGmail.disabled = sending || recipients.length === 0 || !historyStorageAvailable;
       }
 
       function setFormDisabled(disabled) {
@@ -444,6 +526,20 @@
           setStatus(`Fix or remove ${invalidEntries.length} invalid entr${invalidEntries.length === 1 ? "y" : "ies"} before opening a draft.`, "error");
           return;
         }
+        if (!historyStorageAvailable) {
+          setStatus("Browser storage is unavailable, so BeepBeep cannot safely track the daily limit. Enable local storage and reload the page.", "warning");
+          return;
+        }
+        const remainingToday = Math.max(0, dailyRecipientLimit - getSentInWindow());
+        updateDailyLimit();
+        if (recipients.length > remainingToday) {
+          if (remainingToday === 0) {
+            setStatus("You have reached your daily limit. The countdown below shows when you can send again.", "warning");
+          } else {
+            setStatus(`You can send ${remainingToday} more recipient${remainingToday === 1 ? "" : "s"} during the current 24-hour period. Remove extra addresses and try again.`, "warning");
+          }
+          return;
+        }
         if (!fields.permission.checked) {
           setStatus("Confirm that these recipients expect this message before continuing.", "error");
           fields.permission.focus();
@@ -482,6 +578,14 @@
             setStatus(`Sending message ${sent + 1} of ${totalMessages} (${batch.length} recipient${batch.length === 1 ? "" : "s"})…`);
             await sendMessage(accessToken, batch, files);
             sent += 1;
+            sendHistory.push({ sentAt: Date.now(), count: batch.length });
+            try {
+              saveSendHistory();
+            } catch {
+              historyStorageAvailable = false;
+              throw new Error("Gmail accepted this message, but the daily-limit record could not be saved. Check Gmail Sent and enable browser storage before sending more.");
+            }
+            updateDailyLimit();
           }
           files = [];
           fields.attachments.value = "";
@@ -524,8 +628,12 @@
       fields.attachments.addEventListener("change", showAttachments);
       fields.googleClientId.addEventListener("change", () => {
         const clientId = fields.googleClientId.value.trim();
-        if (clientId) localStorage.setItem("beepbeep-google-client-id", clientId);
-        else localStorage.removeItem("beepbeep-google-client-id");
+        try {
+          if (clientId) localStorage.setItem("beepbeep-google-client-id", clientId);
+          else localStorage.removeItem("beepbeep-google-client-id");
+        } catch {
+          setStatus("Your browser could not save the OAuth client ID setting.", "warning");
+        }
       });
       fields.message.addEventListener("input", updateSummary);
       ui.sendGmail.addEventListener("click", openGmail);
@@ -537,7 +645,7 @@
         }
       });
       parseRecipients();
-      updateSummary();
+      updateDailyLimit();
     })();
   </script>
 </body>
