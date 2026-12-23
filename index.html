@@ -17,6 +17,7 @@
       text-rendering: optimizeLegibility;
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body { margin: 0; min-width: 320px; }
     button, input, textarea { font: inherit; }
     .page { width: min(100% - 32px, 920px); margin: 44px auto; }
@@ -90,6 +91,13 @@
     .status[data-kind="error"] { color: #b42318; }
     .status[data-kind="warning"] { color: #9a5b08; }
     .daily-limit-note { margin: 4px 0 0; color: #9a5b08; font-size: 11px; }
+    .signin-card { max-width: 470px; margin: 0 auto 20px; text-align: center; }
+    .signin-card h2 { margin: 0 0 8px; font-size: 21px; }
+    .signin-card p { color: #69778d; font-size: 14px; line-height: 1.55; }
+    .google-signin { display: flex; justify-content: center; min-height: 44px; margin-top: 20px; }
+    .auth-status { min-height: 20px; margin: 12px 0 0; color: #b42318; font-size: 13px; }
+    .signed-in-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: -8px 0 16px; }
+    .signed-in-email { color: #526179; font-size: 12px; }
     .sidebar { display: grid; gap: 14px; }
     .summary { padding: 20px; }
     .summary h2 { margin: 0 0 15px; font-size: 14px; }
@@ -117,7 +125,19 @@
       </div>
     </header>
 
-    <div class="layout">
+    <section class="card signin-card" id="signInView" aria-labelledby="signInTitle">
+      <h2 id="signInTitle">Sign in with Google to start using BeepBeep</h2>
+      <p>Sign in with the Google account you want to use. You’ll authorize email sending when you send your first message.</p>
+      <div class="google-signin" id="googleSignInButton"></div>
+      <p class="auth-status" id="authStatus" role="status" aria-live="polite"></p>
+    </section>
+
+    <div class="signed-in-bar" id="signedInBar" hidden>
+      <span class="signed-in-email" id="signedInEmail"></span>
+      <button type="button" class="secondary" id="switchAccount">Switch account</button>
+    </div>
+
+    <div class="layout" id="composer" hidden>
       <section class="card" aria-labelledby="compose-title">
         <h2 class="section-heading" id="compose-title">Compose a message</h2>
         <label for="myEmail">Your email <span class="optional">(optional)</span></label>
@@ -166,7 +186,7 @@
       </aside>
     </div>
     <footer class="footer">
-      <p><strong>Sending limits:</strong> BeepBeep allows 30 recipients per rolling 24 hours on this browser. Recipients are sent privately in BCC groups of up to 25; attachments are limited to 8 MB total. Gmail’s own daily sending limits also apply.</p>
+      <p><strong>Sending limits:</strong> BeepBeep allows 30 recipients per rolling 24 hours per signed-in account on this browser. Recipients are sent privately in BCC groups of up to 25; attachments are limited to 8 MB total. Gmail’s own daily sending limits also apply.</p>
       <p>BeepBeep does not store your recipients, message, or files. After you authorize it, the page sends them directly to Gmail; Gmail stores sent messages in your account.</p>
       <p><a href="./privacy.html">Privacy policy</a> · <a href="./terms.html">Terms of service</a> · Support: <a href="mailto:badisbenkalifa10@gmail.com">badisbenkalifa10@gmail.com</a></p>
       <details class="setup">
@@ -210,26 +230,32 @@
         dailyLimitNote: document.getElementById("dailyLimitNote"),
         sendGmail: document.getElementById("sendGmail"),
         addRecipient: document.getElementById("addRecipient"),
-        attachmentList: document.getElementById("attachmentList")
+        attachmentList: document.getElementById("attachmentList"),
+        signInView: document.getElementById("signInView"),
+        signInButton: document.getElementById("googleSignInButton"),
+        authStatus: document.getElementById("authStatus"),
+        signedInBar: document.getElementById("signedInBar"),
+        signedInEmail: document.getElementById("signedInEmail"),
+        switchAccount: document.getElementById("switchAccount"),
+        composer: document.getElementById("composer")
       };
       let recipients = [];
       let invalidEntries = [];
       let duplicateCount = 0;
       let sending = false;
+      let currentUserEmail = "";
+      let activeHistoryKey = "";
       let historyStorageAvailable = true;
       let sendHistory = [];
       let countdownTimer = null;
 
       try {
         fields.googleClientId.value = localStorage.getItem("beepbeep-google-client-id") || fields.googleClientId.value;
-        sendHistory = readSendHistory();
-      } catch {
-        historyStorageAvailable = false;
-      }
+      } catch {}
 
-      function readSendHistory() {
+      function readSendHistory(storageKey) {
         const now = Date.now();
-        const stored = JSON.parse(localStorage.getItem(sendingHistoryKey) || "[]");
+        const stored = JSON.parse(localStorage.getItem(storageKey) || "[]");
         if (!Array.isArray(stored)) return [];
         return stored.filter(entry =>
           Number.isFinite(entry?.sentAt) &&
@@ -243,7 +269,8 @@
       function saveSendHistory() {
         const now = Date.now();
         sendHistory = sendHistory.filter(entry => entry.sentAt > now - sendingWindowMs);
-        localStorage.setItem(sendingHistoryKey, JSON.stringify(sendHistory));
+        if (!activeHistoryKey) throw new Error("Sign in before saving send history.");
+        localStorage.setItem(activeHistoryKey, JSON.stringify(sendHistory));
       }
 
       function getSentInWindow() {
@@ -323,7 +350,98 @@
         ui.duplicates.textContent = String(duplicateCount);
         ui.invalid.textContent = String(invalidEntries.length);
         ui.messageCount.textContent = String(Math.ceil(recipients.length / batchSize));
-        ui.sendGmail.disabled = sending || recipients.length === 0 || !historyStorageAvailable;
+        ui.sendGmail.disabled = sending || recipients.length === 0 || !historyStorageAvailable || !currentUserEmail;
+      }
+
+      function showSignedInUser(email) {
+        currentUserEmail = email;
+        activeHistoryKey = `${sendingHistoryKey}:${email.toLowerCase()}`;
+        historyStorageAvailable = true;
+        try {
+          sendHistory = readSendHistory(activeHistoryKey);
+          localStorage.setItem(activeHistoryKey, JSON.stringify(sendHistory));
+        } catch {
+          sendHistory = [];
+          historyStorageAvailable = false;
+        }
+        ui.signInView.hidden = true;
+        ui.composer.hidden = false;
+        ui.signedInBar.hidden = false;
+        ui.signedInEmail.textContent = `Signed in as ${email}`;
+        ui.authStatus.textContent = "";
+        updateDailyLimit();
+      }
+
+      function signOutFromApp() {
+        if (sending) return;
+        currentUserEmail = "";
+        activeHistoryKey = "";
+        sendHistory = [];
+        historyStorageAvailable = true;
+        ui.composer.hidden = true;
+        ui.signedInBar.hidden = true;
+        ui.signInView.hidden = false;
+        ui.authStatus.textContent = "Sign in with the Google account you want to use.";
+        updateDailyLimit();
+      }
+
+      function decodeGoogleCredential(credential, expectedClientId) {
+        const payloadPart = credential.split(".")[1];
+        if (!payloadPart) throw new Error("Google returned an invalid sign-in response.");
+        const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+        const payload = JSON.parse(decodeURIComponent(
+          Array.from(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")))
+            .map(character => `%${character.charCodeAt(0).toString(16).padStart(2, "0")}`)
+            .join("")
+        ));
+        const issuerIsGoogle = payload.iss === "https://accounts.google.com" || payload.iss === "accounts.google.com";
+        if (!issuerIsGoogle || payload.aud !== expectedClientId || !payload.email_verified ||
+            typeof payload.email !== "string" || !payload.email.includes("@") ||
+            !Number.isFinite(payload.exp) || payload.exp * 1000 <= Date.now()) {
+          throw new Error("Google sign-in could not be verified. Please try again.");
+        }
+        return payload.email;
+      }
+
+      function initializeGoogleSignIn() {
+        const clientId = fields.googleClientId.value.trim();
+        if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
+          ui.authStatus.textContent = "Google sign-in is not configured. Check Gmail settings.";
+          return;
+        }
+        let attempts = 0;
+        const waitForGoogle = window.setInterval(() => {
+          attempts += 1;
+          if (window.google?.accounts?.id) {
+            window.clearInterval(waitForGoogle);
+            try {
+              window.google.accounts.id.initialize({
+                client_id: clientId,
+                callback: response => {
+                  try {
+                    showSignedInUser(decodeGoogleCredential(response.credential, clientId));
+                  } catch (error) {
+                    ui.authStatus.textContent = error.message;
+                  }
+                },
+                auto_select: false,
+                cancel_on_tap_outside: true
+              });
+              window.google.accounts.id.renderButton(ui.signInButton, {
+                type: "standard",
+                theme: "outline",
+                size: "large",
+                text: "signin_with",
+                shape: "rectangular"
+              });
+            } catch {
+              ui.authStatus.textContent = "Google sign-in could not start. Reload the page and try again.";
+            }
+          } else if (attempts >= 100) {
+            window.clearInterval(waitForGoogle);
+            ui.authStatus.textContent = "Google sign-in did not load. Check your connection and reload the page.";
+          }
+        }, 100);
       }
 
       function setFormDisabled(disabled) {
@@ -461,7 +579,7 @@
             },
             error_callback: error => reject(new Error(error.message || "Google sign-in was closed or blocked."))
           });
-          tokenClient.requestAccessToken({ prompt: "select_account" });
+          tokenClient.requestAccessToken({ prompt: "select_account", hint: currentUserEmail });
         });
       }
 
@@ -517,6 +635,10 @@
 
       async function openGmail() {
         if (sending) return;
+        if (!currentUserEmail) {
+          setStatus("Sign in with Google before sending.", "error");
+          return;
+        }
         parseRecipients();
         if (!recipients.length) {
           setStatus("Add at least one valid email address.", "error");
@@ -637,6 +759,7 @@
       });
       fields.message.addEventListener("input", updateSummary);
       ui.sendGmail.addEventListener("click", openGmail);
+      ui.switchAccount.addEventListener("click", signOutFromApp);
       window.addEventListener("pageshow", () => {
         if (sending) {
           sending = false;
@@ -646,6 +769,7 @@
       });
       parseRecipients();
       updateDailyLimit();
+      initializeGoogleSignIn();
     })();
   </script>
 </body>
