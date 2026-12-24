@@ -51,6 +51,14 @@
     .recipient-list { display: grid; gap: 9px; }
     .recipient-row { display: flex; align-items: center; gap: 8px; }
     .recipient-row input { min-width: 0; }
+    .recipient-summary { margin-top: 14px; padding: 14px; border: 1px solid #e5eaf2; border-radius: 10px; background: #fbfcfe; }
+    .recipient-totals { display: flex; flex-wrap: wrap; gap: 8px; }
+    .recipient-count { padding: 6px 9px; border-radius: 7px; font-size: 12px; font-weight: 700; }
+    .recipient-count.valid { color: #13734b; background: #eaf7f0; }
+    .recipient-count.duplicates { color: #806116; background: #fbf4dc; }
+    .recipient-count.invalid { color: #b42318; background: #fff0ef; }
+    .invalid-list { max-height: 120px; overflow: auto; margin: 10px 0; padding-left: 22px; color: #b42318; font-size: 12px; overflow-wrap: anywhere; }
+    .remove-invalid { min-height: 34px; padding: 6px 10px; color: #8e211b; border-color: #f1cfcc; background: #fff; font-size: 12px; }
     .add-recipient {
       display: inline-flex; align-items: center; gap: 7px; min-height: 36px; margin-top: 9px;
       padding: 5px 10px; border: 1px solid #dce2ec; border-radius: 8px; color: #3157d5; background: #fff;
@@ -103,6 +111,22 @@
     .auth-status { min-height: 20px; margin: 12px 0 0; color: #b42318; font-size: 13px; }
     .signed-in-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: -8px 0 16px; }
     .signed-in-email { color: #526179; font-size: 12px; }
+    .delivery-report { margin-top: 16px; padding: 16px; border: 1px solid #e4e9f2; border-radius: 12px; background: #fbfcfe; }
+    .delivery-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .delivery-heading h3 { margin: 0; font-size: 14px; }
+    .delivery-counters { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; color: #526179; font-size: 12px; }
+    .delivery-counters strong { color: #17243b; }
+    .clear-history { min-height: 32px; padding: 5px 9px; color: #526179; border-color: #dce2ec; background: #fff; font-size: 11px; }
+    .report-table-wrap { max-height: 300px; overflow: auto; }
+    .report-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+    .report-table th, .report-table td { padding: 9px 7px; border-top: 1px solid #e9edf3; vertical-align: top; overflow-wrap: anywhere; }
+    .report-table th { position: sticky; top: 0; color: #69778d; background: #fbfcfe; font-size: 11px; }
+    .delivery-badge { display: inline-block; padding: 4px 7px; border-radius: 99px; white-space: nowrap; font-size: 11px; font-weight: 700; }
+    .delivery-badge.pending { color: #586579; background: #edf0f4; }
+    .delivery-badge.sending { color: #1b55b5; background: #eaf1ff; }
+    .delivery-badge.sent { color: #13734b; background: #eaf7f0; }
+    .delivery-badge.failed { color: #b42318; background: #fff0ef; }
+    .delivery-detail { display: block; margin-top: 4px; color: #69778d; font-size: 10px; }
     .sidebar { display: grid; gap: 14px; }
     .summary { padding: 20px; }
     .summary h2 { margin: 0 0 15px; font-size: 14px; }
@@ -191,14 +215,34 @@
           <button type="button" class="primary" id="sendGmail">Send directly with Gmail</button>
         </div>
         <p class="status" id="status" role="status" aria-live="polite"></p>
+          <section class="delivery-report" id="deliveryReport" aria-labelledby="deliveryTitle" hidden>
+            <div class="delivery-heading">
+              <h3 id="deliveryTitle">Last sending report</h3>
+              <button type="button" class="clear-history" id="clearHistory">Clear history</button>
+            </div>
+            <div class="delivery-counters" id="deliveryCounters" aria-live="polite"></div>
+            <p class="hint" id="deliveryNotice">“Sent” means Gmail accepted the request; it does not confirm delivery to the recipient’s inbox.</p>
+            <div class="report-table-wrap">
+              <table class="report-table">
+                <thead><tr><th scope="col">Recipient</th><th scope="col">Status</th></tr></thead>
+                <tbody id="deliveryRows"></tbody>
+              </table>
+            </div>
+          </section>
       </section>
 
       <aside class="sidebar" aria-label="Sending details">
         <section class="card summary">
           <h2>Recipient summary</h2>
-          <div class="stat"><span>Valid unique addresses</span><strong id="validCount">0</strong></div>
-          <div class="stat"><span>Duplicates removed</span><strong id="duplicateCount">0</strong></div>
-          <div class="stat"><span>Invalid entries</span><strong id="invalidCount">0</strong></div>
+          <div class="recipient-summary" id="recipientSummary" aria-live="polite">
+            <div class="recipient-totals">
+              <span class="recipient-count valid">Valid: <strong id="validCount">0</strong></span>
+              <span class="recipient-count duplicates">Duplicates removed: <strong id="duplicateCount">0</strong></span>
+              <span class="recipient-count invalid">Invalid: <strong id="invalidCount">0</strong></span>
+            </div>
+            <ul class="invalid-list" id="invalidList" hidden></ul>
+            <button type="button" class="remove-invalid" id="removeInvalid" hidden>Remove Invalid</button>
+          </div>
           <div class="stat"><span>Messages to send</span><strong id="messageCount">0</strong></div>
           <div class="stat"><span>Daily recipients remaining</span><strong id="dailyRemaining">30</strong></div>
           <p class="daily-limit-note" id="dailyLimitNote" aria-live="off" hidden></p>
@@ -207,7 +251,7 @@
     </div>
     <footer class="footer">
       <p><strong>Sending limits:</strong> BeepBeep allows 30 recipients per rolling 24 hours per signed-in account on this browser. Recipients are sent privately in BCC groups of up to 25; attachments are limited to 8 MB total. Gmail’s own daily sending limits also apply.</p>
-      <p>BeepBeep does not store your recipients, message, or files. After you authorize it, the page sends them directly to Gmail; Gmail stores sent messages in your account.</p>
+      <p>BeepBeep does not store your message or attachment files. The last recipient-by-recipient sending report, including recipient addresses and Gmail message IDs, is saved in this browser for your signed-in account until you clear it. After you authorize sending, message and files go directly to Gmail; Gmail stores sent messages in your account.</p>
       <p><a href="./privacy.html">Privacy policy</a> · <a href="./terms.html">Terms of service</a> · Support: <a href="mailto:badisbenkalifa10@gmail.com">badisbenkalifa10@gmail.com</a></p>
       <details class="setup">
         <summary>Gmail settings</summary>
@@ -229,8 +273,9 @@
       const dailyRecipientLimit = 30;
       const sendingWindowMs = 24 * 60 * 60 * 1000;
       const sendingHistoryKey = "beepbeep-successful-recipient-sends-v1";
+      const deliveryHistoryKey = "beepbeep-last-delivery-report-v1";
       const maxAttachmentBytes = 8 * 1024 * 1024;
-      const emailPattern = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+      const emailPattern = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
       const fields = {
         sender: document.getElementById("myEmail"),
         recipientList: document.getElementById("recipientList"),
@@ -251,6 +296,12 @@
         sendGmail: document.getElementById("sendGmail"),
         addRecipient: document.getElementById("addRecipient"),
         attachmentList: document.getElementById("attachmentList"),
+        invalidList: document.getElementById("invalidList"),
+        removeInvalid: document.getElementById("removeInvalid"),
+        deliveryReport: document.getElementById("deliveryReport"),
+        deliveryCounters: document.getElementById("deliveryCounters"),
+        deliveryRows: document.getElementById("deliveryRows"),
+        clearHistory: document.getElementById("clearHistory"),
         signInView: document.getElementById("signInView"),
         signInButton: document.getElementById("googleSignInButton"),
         authStatus: document.getElementById("authStatus"),
@@ -267,6 +318,9 @@
       let activeHistoryKey = "";
       let historyStorageAvailable = true;
       let sendHistory = [];
+      let deliveryReport = [];
+      let deliveryHistoryAvailable = true;
+      let activeDeliveryHistoryKey = "";
       let countdownTimer = null;
 
       try {
@@ -291,6 +345,84 @@
         sendHistory = sendHistory.filter(entry => entry.sentAt > now - sendingWindowMs);
         if (!activeHistoryKey) throw new Error("Sign in before saving send history.");
         localStorage.setItem(activeHistoryKey, JSON.stringify(sendHistory));
+      }
+
+      function saveDeliveryReport() {
+        if (!activeDeliveryHistoryKey) return false;
+        try {
+          localStorage.setItem(activeDeliveryHistoryKey, JSON.stringify(deliveryReport));
+          deliveryHistoryAvailable = true;
+          return true;
+        } catch {
+          deliveryHistoryAvailable = false;
+          return false;
+        }
+      }
+
+      function loadDeliveryReport() {
+        try {
+          const stored = JSON.parse(localStorage.getItem(activeDeliveryHistoryKey) || "[]");
+          deliveryReport = Array.isArray(stored)
+            ? stored.filter(item =>
+                item && typeof item.email === "string" &&
+                ["Pending", "Sending...", "Sent", "Failed"].includes(item.status)
+              ).map(item => ({
+                email: item.email,
+                status: item.status === "Sending..." ? "Pending" : item.status,
+                messageId: typeof item.messageId === "string" ? item.messageId : "",
+                error: typeof item.error === "string" ? item.error : ""
+              }))
+            : [];
+          deliveryHistoryAvailable = true;
+        } catch {
+          deliveryReport = [];
+          deliveryHistoryAvailable = false;
+        }
+        renderDeliveryReport();
+      }
+
+      function renderDeliveryReport() {
+        ui.deliveryRows.replaceChildren();
+        ui.deliveryReport.hidden = deliveryReport.length === 0;
+        const sent = deliveryReport.filter(item => item.status === "Sent").length;
+        const failed = deliveryReport.filter(item => item.status === "Failed").length;
+        const remaining = deliveryReport.length - sent - failed;
+        ui.deliveryCounters.replaceChildren();
+        for (const [label, count] of [["Sent", sent], ["Failed", failed], ["Remaining", remaining]]) {
+          const item = document.createElement("span");
+          const value = document.createElement("strong");
+          value.textContent = String(count);
+          item.append(`${label}: `, value);
+          ui.deliveryCounters.append(item);
+        }
+        for (const reportItem of deliveryReport) {
+          const row = document.createElement("tr");
+          const address = document.createElement("td");
+          address.textContent = reportItem.email;
+          const statusCell = document.createElement("td");
+          const badge = document.createElement("span");
+          badge.className = `delivery-badge ${reportItem.status === "Sending..." ? "sending" : reportItem.status.toLowerCase()}`;
+          badge.textContent = reportItem.status;
+          statusCell.append(badge);
+          const detailText = reportItem.status === "Sent" && reportItem.messageId
+            ? `Gmail ID: ${reportItem.messageId}`
+            : reportItem.status === "Failed" ? reportItem.error : "";
+          if (detailText) {
+            const detail = document.createElement("span");
+            detail.className = "delivery-detail";
+            detail.textContent = detailText;
+            statusCell.append(detail);
+          }
+          row.append(address, statusCell);
+          ui.deliveryRows.append(row);
+        }
+      }
+
+      function persistAndRenderDeliveryReport() {
+        renderDeliveryReport();
+        if (!saveDeliveryReport()) {
+          setStatus("The sending report could not be saved in this browser. Keep this page open to view it.", "warning");
+        }
       }
 
       function getSentInWindow() {
@@ -346,15 +478,23 @@
         invalidEntries = [];
         duplicateCount = 0;
         const entries = [...fields.recipientList.querySelectorAll('input[type="email"]')]
-          .map(input => input.value.trim())
-          .filter(Boolean);
+          .flatMap(input => input.value.split(/[\s,;]+/))
+          .filter(entry => entry.trim());
 
-        for (const entry of entries) {
-          if (!emailPattern.test(entry)) {
-            invalidEntries.push(entry);
+        for (const rawEntry of entries) {
+          const entry = rawEntry.trim()
+            .replace(/^["'<]+|["'>]+$/g, "")
+            .replace(/[.,!?;:]+$/g, "")
+            .toLowerCase();
+          const [local, domain, extra] = entry.split("@");
+          const valid = !extra && local && domain && local.length <= 64 &&
+            entry.length <= 254 && !local.startsWith(".") && !local.endsWith(".") &&
+            !local.includes("..") && emailPattern.test(entry);
+          if (!valid) {
+            invalidEntries.push(rawEntry.trim());
             continue;
           }
-          const key = entry.toLowerCase();
+          const key = entry;
           if (unique.has(key)) {
             duplicateCount += 1;
             continue;
@@ -369,6 +509,14 @@
         ui.valid.textContent = String(recipients.length);
         ui.duplicates.textContent = String(duplicateCount);
         ui.invalid.textContent = String(invalidEntries.length);
+        ui.invalidList.replaceChildren();
+        for (const invalid of invalidEntries) {
+          const item = document.createElement("li");
+          item.textContent = invalid;
+          ui.invalidList.append(item);
+        }
+        ui.invalidList.hidden = invalidEntries.length === 0;
+        ui.removeInvalid.hidden = invalidEntries.length === 0;
         ui.messageCount.textContent = String(Math.ceil(recipients.length / batchSize));
         ui.sendGmail.disabled = sending || recipients.length === 0 || !historyStorageAvailable || !currentUserEmail;
       }
@@ -376,6 +524,7 @@
       function showSignedInUser(email) {
         currentUserEmail = email;
         activeHistoryKey = `${sendingHistoryKey}:${email.toLowerCase()}`;
+        activeDeliveryHistoryKey = `${deliveryHistoryKey}:${email.toLowerCase()}`;
         historyStorageAvailable = true;
         try {
           sendHistory = readSendHistory(activeHistoryKey);
@@ -384,6 +533,7 @@
           sendHistory = [];
           historyStorageAvailable = false;
         }
+        loadDeliveryReport();
         ui.signInView.hidden = true;
         ui.composer.hidden = false;
         ui.signedInBar.hidden = false;
@@ -396,7 +546,10 @@
         if (sending) return;
         currentUserEmail = "";
         activeHistoryKey = "";
+        activeDeliveryHistoryKey = "";
         sendHistory = [];
+        deliveryReport = [];
+        renderDeliveryReport();
         historyStorageAvailable = true;
         ui.composer.hidden = true;
         ui.signedInBar.hidden = true;
@@ -503,6 +656,28 @@
             remove.setAttribute("aria-label", `Remove company email address ${index + 1}`);
           }
         });
+      }
+
+      function setRecipientFields(values) {
+        fields.recipientList.replaceChildren();
+        const entries = values.length ? values : [""];
+        for (const value of entries) {
+          const row = document.createElement("div");
+          row.className = "recipient-row";
+          const input = document.createElement("input");
+          input.type = "email";
+          input.autocomplete = "email";
+          input.placeholder = "name@company.com";
+          input.value = value;
+          row.append(input);
+          fields.recipientList.append(row);
+        }
+        refreshRecipientLabels();
+      }
+
+      function removeInvalidRecipients() {
+        setRecipientFields(recipients);
+        parseRecipients();
       }
 
       function showAttachments() {
@@ -651,6 +826,12 @@
             : "GmailSendError";
           throw error;
         }
+        try {
+          const result = await response.json();
+          return typeof result.id === "string" ? result.id : "";
+        } catch {
+          return "";
+        }
       }
 
       async function openGmail() {
@@ -713,13 +894,33 @@
         setFormDisabled(true);
         setStatus("Connecting to Google. Choose the Gmail account you want to send from and approve the send permission.", "");
         let sent = 0;
+        let acceptedRecipients = 0;
+        let activeBatch = [];
         try {
           const accessToken = await requestGmailToken(clientId);
+          deliveryReport = recipients.map(email => ({ email, status: "Pending", messageId: "", error: "" }));
+          persistAndRenderDeliveryReport();
           for (let offset = 0; offset < recipients.length; offset += batchSize) {
             const batch = recipients.slice(offset, offset + batchSize);
+            activeBatch = batch;
+            for (const email of batch) {
+              const reportItem = deliveryReport.find(item => item.email === email);
+              if (reportItem) reportItem.status = "Sending...";
+            }
+            persistAndRenderDeliveryReport();
             setStatus(`Sending message ${sent + 1} of ${totalMessages} (${batch.length} recipient${batch.length === 1 ? "" : "s"})…`);
-            await sendMessage(accessToken, batch, files);
+            const messageId = await sendMessage(accessToken, batch, files);
             sent += 1;
+            acceptedRecipients += batch.length;
+            for (const email of batch) {
+              const reportItem = deliveryReport.find(item => item.email === email);
+              if (reportItem) {
+                reportItem.status = "Sent";
+                reportItem.messageId = messageId;
+              }
+            }
+            persistAndRenderDeliveryReport();
+            activeBatch = [];
             sendHistory.push({ sentAt: Date.now(), count: batch.length });
             try {
               saveSendHistory();
@@ -732,11 +933,23 @@
           files = [];
           fields.attachments.value = "";
           showAttachments();
-          setStatus(`Gmail accepted all ${recipients.length} recipient${recipients.length === 1 ? "" : "s"} across ${sent} message${sent === 1 ? "" : "s"}. Check Gmail Sent for status; delivery can still fail or bounce.`, "success");
+          const reportNotice = deliveryHistoryAvailable
+            ? ""
+            : " The report could not be saved in this browser.";
+          setStatus(`Gmail accepted all ${recipients.length} recipient${recipients.length === 1 ? "" : "s"} across ${sent} message${sent === 1 ? "" : "s"}.${reportNotice} Check Gmail Sent for status; delivery can still fail or bounce.`, deliveryHistoryAvailable ? "success" : "warning");
         } catch (error) {
-          const accepted = Math.min(sent * batchSize, recipients.length);
-          const progress = sent
-            ? ` Gmail accepted ${accepted} recipient${accepted === 1 ? "" : "s"} before the error. Check Gmail Sent before retrying to avoid duplicate messages.`
+          if (activeBatch.length) {
+            for (const email of activeBatch) {
+              const reportItem = deliveryReport.find(item => item.email === email);
+              if (reportItem) {
+                reportItem.status = "Failed";
+                reportItem.error = error.message.slice(0, 180);
+              }
+            }
+            persistAndRenderDeliveryReport();
+          }
+          const progress = acceptedRecipients
+            ? ` Gmail accepted ${acceptedRecipients} recipient${acceptedRecipients === 1 ? "" : "s"} before the error. Check Gmail Sent before retrying to avoid duplicate messages.`
             : "";
           const kind = error.name === "SendingLimitError" ? "warning" : "error";
           setStatus(`${error.message}${progress}`, kind);
@@ -779,6 +992,17 @@
       });
       fields.message.addEventListener("input", updateSummary);
       ui.sendGmail.addEventListener("click", openGmail);
+      ui.removeInvalid.addEventListener("click", removeInvalidRecipients);
+      ui.clearHistory.addEventListener("click", () => {
+        try {
+          if (activeDeliveryHistoryKey) localStorage.removeItem(activeDeliveryHistoryKey);
+          deliveryReport = [];
+          renderDeliveryReport();
+          setStatus("The saved delivery report was cleared.", "success");
+        } catch {
+          setStatus("The saved delivery report could not be cleared from this browser.", "error");
+        }
+      });
       ui.switchAccount.addEventListener("click", signOutFromApp);
       window.addEventListener("pageshow", () => {
         if (sending) {
